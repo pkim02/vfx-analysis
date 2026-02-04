@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shader Breakdown</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0d0d0d;
+            color: #fff;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+        }
+        
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 320px;
+            height: 100vh;
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+        
+        .header {
+            margin-bottom: 24px;
+        }
+        
+        .header-label {
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: rgba(255,255,255,0.4);
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+        
+        .shader-selector {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .shader-tab {
+            padding: 10px 16px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.5);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        
+        .shader-tab:hover {
+            background: rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.8);
+        }
+        
+        .shader-tab.active {
+            background: var(--accent-color, #60a5fa);
+            border-color: var(--accent-color, #60a5fa);
+            color: #fff;
+        }
+        
+        .steps-list {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+        
+        .steps-list::-webkit-scrollbar {
+            width: 4px;
+        }
+        
+        .steps-list::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+            border-radius: 2px;
+        }
+        
+        .steps-list::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+        }
+        
+        .step-item {
+            display: flex;
+            gap: 14px;
+            padding: 10px 0;
+            cursor: pointer;
+            transition: opacity 0.2s ease;
+            opacity: 0.4;
+        }
+        
+        .step-item:hover {
+            opacity: 0.7;
+        }
+        
+        .step-item.active {
+            opacity: 1;
+        }
+        
+        .step-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.3);
+            flex-shrink: 0;
+            margin-top: 6px;
+            transition: all 0.3s ease;
+        }
+        
+        .step-item.active .step-indicator {
+            background: var(--accent-color, #60a5fa);
+            box-shadow: 0 0 12px var(--accent-glow, rgba(96, 165, 250, 0.6));
+        }
+        
+        .step-content {
+            flex: 1;
+        }
+        
+        .step-number {
+            font-size: 11px;
+            color: rgba(255,255,255,0.35);
+            font-weight: 500;
+        }
+        
+        .step-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: #fff;
+        }
+        
+        .step-description {
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            line-height: 1.5;
+            margin-top: 6px;
+            display: none;
+        }
+        
+        .step-item.active .step-description {
+            display: block;
+        }
+        
+        .step-code {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 11px;
+            color: var(--accent-color, #60a5fa);
+            margin-top: 6px;
+            display: none;
+            word-break: break-all;
+        }
+        
+        .step-item.active .step-code {
+            display: block;
+        }
+        
+        .navigation {
+            margin-top: auto;
+            padding-top: 20px;
+        }
+        
+        .progress-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        
+        .nav-btn {
+            width: 36px;
+            height: 36px;
+            border: 1px solid rgba(255,255,255,0.15);
+            background: transparent;
+            color: rgba(255,255,255,0.6);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        
+        .nav-btn:hover:not(:disabled) {
+            border-color: rgba(255,255,255,0.3);
+            color: #fff;
+        }
+        
+        .nav-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+        
+        .progress-track {
+            flex: 1;
+            height: 3px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: var(--accent-color, #60a5fa);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+        
+        .hint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: rgba(255,255,255,0.3);
+        }
+        
+        .key {
+            background: rgba(255,255,255,0.1);
+            padding: 3px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-family: monospace;
+        }
+        
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 8px;
+            z-index: 20;
+        }
+        
+        .control-btn {
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.6);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s ease;
+        }
+        
+        .control-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+        
+        .credit {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: rgba(255,255,255,0.3);
+            z-index: 20;
+        }
+        
+        .credit a {
+            color: rgba(255,255,255,0.5);
+            text-decoration: none;
+        }
+        
+        .credit a:hover {
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="sidebar">
+        <div class="header">
+            <div class="header-label">SHADER BREAKDOWN</div>
+            <div class="shader-selector">
+                <button class="shader-tab active" data-shader="rocaille">Rocaille</button>
+                <button class="shader-tab" data-shader="rocaille2">Rocaille 2</button>
+                <button class="shader-tab" data-shader="phoenix">Phoenix</button>
+            </div>
+        </div>
+        
+        <div class="steps-list" id="stepsList">
+            <!-- Steps will be populated by JavaScript -->
+        </div>
+        
+        <div class="navigation">
+            <div class="progress-container">
+                <button class="nav-btn" id="prevBtn" disabled>←</button>
+                <div class="progress-track">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <button class="nav-btn" id="nextBtn">→</button>
+            </div>
+            
+            <div class="hint">
+                <span class="key">←</span>
+                <span class="key">→</span>
+                <span>Arrow keys to navigate</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button class="control-btn" id="pauseBtn">⏸ Pause</button>
+        <button class="control-btn" id="resetBtn">↺ Reset</button>
+    </div>
+    
+    <div class="credit">
+        Shaders by <a href="https://twitter.com/XorDev" target="_blank">@XorDev</a>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const gl = canvas.getContext('webgl2');
+        
+        let currentShader = 'rocaille';
+        let currentStep = 0;
+        let time = 0;
+        let paused = false;
+        
+        // Framebuffers for feedback effects
+        let framebuffers = [];
+        let currentFB = 0;
+        
+        const vertexShaderSource = `#version 300 es
+            in vec2 position;
+            void main() {
+                gl_Position = vec4(position, 0.0, 1.0);
+            }
+        `;
+        
+        // Shader configurations
+        const shaders = {
+            rocaille: {
+                name: 'Rocaille',
+                accent: '#60a5fa',
+                glow: 'rgba(96, 165, 250, 0.6)',
+                needsFeedback: false,
+                steps: [
+                    { title: 'Coordinate System', desc: 'Normalize pixel coords to centered space. Division by .3 zooms out the view.', code: 'p = (FC.xy*2.-r) / r.y / .3' },
+                    { title: 'Distance Field', desc: 'Basic radial glow using inverse distance from origin.', code: '1.0 / length(p)' },
+                    { title: 'Single Warp', desc: 'v.yx swaps coordinates, creating perpendicular wave interference.', code: 'v += sin(v.yx + t)' },
+                    { title: 'Resolution Offset', desc: 'Adding +r makes the pattern screen-dependent, creating asymmetry.', code: 'v += sin(v.yx + r + t)' },
+                    { title: 'Three Warps', desc: 'Multiple frequencies begin forming the turbulent structure.', code: 'for(f=1.;f<=3.;f++) v+=sin(v.yx*f+r+t)/f' },
+                    { title: 'Nine Warps', desc: 'Full iteration count. Fractal-like detail at all scales.', code: 'for(f=1.;f<=9.;f++) v+=sin(v.yx*f+r+t)/f' },
+                    { title: 'Layer Offset', desc: 'Adding i to the sin creates phase offset per layer iteration.', code: 'v += sin(v.yx*f + i + r + t) / f' },
+                    { title: 'Color Layers', desc: '10 accumulated layers with phase-shifted rainbow colors.', code: 'o += (cos(i+vec4(0,1,2,3))+1.) / 6. / length(v)' },
+                    { title: 'Tone Mapping', desc: 'Squaring increases contrast. tanh smoothly clamps to prevent blowout.', code: 'o = tanh(o * o)' }
+                ],
+                shaderCode: [
+                    // Step 0: Coords
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 FC = gl_FragCoord.xy;
+                        vec2 p = (FC * 2.0 - r) / r.y / 0.3;
+                        vec3 col = vec3(0.05);
+                        vec2 grid = abs(fract(p * 0.5) - 0.5);
+                        col += smoothstep(0.02, 0.0, min(grid.x, grid.y)) * 0.15;
+                        col = mix(col, vec3(0.4, 0.6, 1.0), smoothstep(0.03, 0.0, min(abs(p.x), abs(p.y))));
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    // Step 1: Distance
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        fragColor = vec4(vec3(0.15 / length(p)), 1.0);
+                    }`,
+                    // Step 2: Single warp
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p + sin(p.yx + t);
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    // Step 3: +r offset
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p + sin(p.yx + r + t);
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    // Step 4: 3 warps
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p;
+                        for(float f = 1.0; f <= 3.0; f++) v += sin(v.yx * f + r + t) / f;
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    // Step 5: 9 warps
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p;
+                        for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + r + t) / f;
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    // Step 6: Layer offset
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec3 col = vec3(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + r + t) / f;
+                            col += vec3(1.0 / 6.0 / length(v));
+                        }
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    // Step 7: Colors
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + r + t) / f;
+                            o += (cos(i + vec4(0,1,2,3)) + 1.0) / 6.0 / length(v);
+                        }
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    // Step 8: tanh
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + r + t) / f;
+                            o += (cos(i + vec4(0,1,2,3)) + 1.0) / 6.0 / length(v);
+                        }
+                        fragColor = vec4(tanh(o * o).rgb, 1.0);
+                    }`
+                ]
+            },
+            rocaille2: {
+                name: 'Rocaille 2',
+                accent: '#f59e0b',
+                glow: 'rgba(245, 158, 11, 0.6)',
+                needsFeedback: false,
+                steps: [
+                    { title: 'Coordinate System', desc: 'Normalized coordinates centered on screen.', code: 'p = (FC.xy*2.-r) / r.y / .3' },
+                    { title: 'Distance Field', desc: 'Inverse length creates radial glow from origin.', code: '1.0 / length(p)' },
+                    { title: 'Single Warp', desc: 'Coordinate swap creates wave interference.', code: 'v += sin(v.yx + t)' },
+                    { title: 'Three Warps', desc: 'Building up frequency layers.', code: 'for(f=1.;f<=3.;f++) v+=sin(v.yx*f+t)/f' },
+                    { title: 'Nine Warps', desc: 'Full turbulence with fractal detail.', code: 'for(f=1.;f<=9.;f++) v+=sin(v.yx*f+t)/f' },
+                    { title: 'Layer Offset', desc: 'Phase offset per iteration creates depth.', code: 'v += sin(v.yx*f + i + t) / f' },
+                    { title: 'Color Layers', desc: 'Rainbow palette from phase-shifted cosine.', code: 'o += (cos(i+vec4(0,1,2,3))+1.) / 6. / length(v)' },
+                    { title: 'Tone Mapping', desc: 'tanh(o*o) for contrast and clamping.', code: 'o = tanh(o * o)' }
+                ],
+                shaderCode: [
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec3 col = vec3(0.05);
+                        vec2 grid = abs(fract(p * 0.5) - 0.5);
+                        col += smoothstep(0.02, 0.0, min(grid.x, grid.y)) * 0.15;
+                        col = mix(col, vec3(0.95, 0.6, 0.2), smoothstep(0.03, 0.0, min(abs(p.x), abs(p.y))));
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        fragColor = vec4(vec3(0.15 / length(p)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p + sin(p.yx + t);
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p;
+                        for(float f = 1.0; f <= 3.0; f++) v += sin(v.yx * f + t) / f;
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec2 v = p;
+                        for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + t) / f;
+                        fragColor = vec4(vec3(0.15 / length(v)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec3 col = vec3(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + t) / f;
+                            col += vec3(1.0 / 6.0 / length(v));
+                        }
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + t) / f;
+                            o += (cos(i + vec4(0,1,2,3)) + 1.0) / 6.0 / length(v);
+                        }
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.3;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 10.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += sin(v.yx * f + i + t) / f;
+                            o += (cos(i + vec4(0,1,2,3)) + 1.0) / 6.0 / length(v);
+                        }
+                        fragColor = vec4(tanh(o * o).rgb, 1.0);
+                    }`
+                ]
+            },
+            phoenix: {
+                name: 'Phoenix',
+                accent: '#f97316',
+                glow: 'rgba(249, 115, 22, 0.6)',
+                needsFeedback: true,
+                steps: [
+                    { title: 'Coordinate System', desc: 'Normalized with 0.4 scale for tighter view.', code: 'p = (FC.xy*2.-r) / r.y / .4' },
+                    { title: 'Distance Field', desc: 'v*v.yx creates diagonal emphasis in the glow.', code: '1.0 / length(v * v.yx)' },
+                    { title: 'Single Warp', desc: 'cos(ceil()) creates sharp crystalline patterns.', code: 'v += cos(ceil(v.yx) + t/2.)' },
+                    { title: 'Multi-Frequency', desc: '9 warp iterations building flame structure.', code: 'for(f=1.;f<=9.;f++) v+=cos(ceil(v.yx*f)+t/2.)/f' },
+                    { title: 'Layer Accumulation', desc: 'Outer loop with phase offsets (i*.1).', code: 'for(i=1.;i<=9.;o+=.01/length(v*v.yx))' },
+                    { title: 'Fire Colors', desc: 'vec4(0,1,2,4) creates warm fire palette.', code: '(cos(i/4.+vec4(0,1,2,4))+1.)' },
+                    { title: 'Vertical Gradient', desc: 'v.y adds color shift along the beam.', code: 'cos(i/4. + v.y + vec4(0,1,2,4))' },
+                    { title: 'Feedback Distortion', desc: 'Sin UV warp for shimmering trails.', code: 'sin(FC.xy + FC.yx/.6)' },
+                    { title: 'Texture Feedback', desc: 'Previous frame creates persistence.', code: 'texture(b, (FC + r.y*.05*sin(...))/r)' },
+                    { title: 'Final Composite', desc: 'tanh with feedback multiplication.', code: 'o = max(tanh(o + feedback*o), 0.)' }
+                ],
+                shaderCode: [
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec3 col = vec3(0.05);
+                        vec2 grid = abs(fract(p * 0.5) - 0.5);
+                        col += smoothstep(0.02, 0.0, min(grid.x, grid.y)) * 0.15;
+                        col = mix(col, vec3(0.95, 0.5, 0.2), smoothstep(0.05, 0.0, abs(p.x - p.y)) * 0.5);
+                        col = mix(col, vec3(0.95, 0.5, 0.2), smoothstep(0.03, 0.0, min(abs(p.x), abs(p.y))));
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        fragColor = vec4(vec3(0.08 / length(p * p.yx)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec2 v = p + cos(ceil(p.yx) + t / 2.0);
+                        fragColor = vec4(vec3(0.08 / length(v * v.yx)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec2 v = p;
+                        for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f) + t / 2.0) / f;
+                        fragColor = vec4(vec3(0.08 / length(v * v.yx)), 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec3 col = vec3(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            col += vec3(0.01 / length(v * v.yx));
+                        }
+                        fragColor = vec4(col, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            o += 0.01 / length(v * v.yx) * (cos(i / 4.0 + vec4(0,1,2,4)) + 1.0);
+                        }
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 p = (gl_FragCoord.xy * 2.0 - r) / r.y / 0.4;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            o += 0.01 / length(v * v.yx) * (cos(i / 4.0 + v.y + vec4(0,1,2,4)) + 1.0);
+                        }
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 FC = gl_FragCoord.xy;
+                        vec2 p = (FC * 2.0 - r) / r.y / 0.4;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            o += 0.01 / length(v * v.yx) * (cos(i / 4.0 + v.y + vec4(0,1,2,4)) + 1.0);
+                        }
+                        vec2 distort = sin(FC * 0.01 + FC.yx * 0.01 / 0.6);
+                        o.rgb += distort.x * 0.1;
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 FC = gl_FragCoord.xy;
+                        vec2 p = (FC * 2.0 - r) / r.y / 0.4;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            o += 0.01 / length(v * v.yx) * (cos(i / 4.0 + v.y + vec4(0,1,2,4)) + 1.0);
+                        }
+                        vec2 distortUV = r.y * 0.05 * sin(FC * 0.01 + FC.yx * 0.01 / 0.6);
+                        vec4 feedback = texture(prevFrame, (FC + distortUV) / r);
+                        o = o + feedback * 0.85;
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`,
+                    `#version 300 es
+                    precision highp float;
+                    uniform vec2 r; uniform float t; uniform sampler2D prevFrame;
+                    out vec4 fragColor;
+                    void main() {
+                        vec2 FC = gl_FragCoord.xy;
+                        vec2 p = (FC * 2.0 - r) / r.y / 0.4;
+                        vec4 o = vec4(0.0);
+                        for(float i = 1.0; i <= 9.0; i++) {
+                            vec2 v = p;
+                            for(float f = 1.0; f <= 9.0; f++) v += cos(ceil(v.yx * f + i * 0.1) + t / 2.0) / f;
+                            o += 0.01 / length(v * v.yx) * (cos(i / 4.0 + v.y + vec4(0,1,2,4)) + 1.0);
+                        }
+                        vec2 distortUV = r.y * 0.05 * sin(FC * 0.01 + FC.yx * 0.01 / 0.6);
+                        vec4 feedback = texture(prevFrame, (FC + distortUV) / r);
+                        o = max(tanh(o + feedback * o), 0.0);
+                        fragColor = vec4(o.rgb, 1.0);
+                    }`
+                ]
+            }
+        };
+        
+        let program = null;
+        let positionBuffer = null;
+        
+        function createShader(type, source) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                console.error('Shader error:', gl.getShaderInfoLog(shader));
+                return null;
+            }
+            return shader;
+        }
+        
+        function createProgram(fragSource) {
+            const vs = createShader(gl.VERTEX_SHADER, vertexShaderSource);
+            const fs = createShader(gl.FRAGMENT_SHADER, fragSource);
+            if (!vs || !fs) return null;
+            
+            const prog = gl.createProgram();
+            gl.attachShader(prog, vs);
+            gl.attachShader(prog, fs);
+            gl.linkProgram(prog);
+            
+            if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+                console.error('Link error:', gl.getProgramInfoLog(prog));
+                return null;
+            }
+            return prog;
+        }
+        
+        function createFramebuffer(w, h) {
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            
+            const fb = gl.createFramebuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+            
+            return { framebuffer: fb, texture: tex };
+        }
+        
+        function setupFramebuffers() {
+            framebuffers.forEach(fb => {
+                gl.deleteFramebuffer(fb.framebuffer);
+                gl.deleteTexture(fb.texture);
+            });
+            gl.getExtension('EXT_color_buffer_float');
+            framebuffers = [
+                createFramebuffer(canvas.width, canvas.height),
+                createFramebuffer(canvas.width, canvas.height)
+            ];
+        }
+        
+        function initGL() {
+            positionBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+            setupFramebuffers();
+            updateShader();
+        }
+        
+        function updateShader() {
+            if (program) gl.deleteProgram(program);
+            const shader = shaders[currentShader];
+            program = createProgram(shader.shaderCode[currentStep]);
+            if (program) {
+                gl.useProgram(program);
+                const pos = gl.getAttribLocation(program, 'position');
+                gl.enableVertexAttribArray(pos);
+                gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+                gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+            }
+        }
+        
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            setupFramebuffers();
+        }
+        
+        function render() {
+            if (!paused) time += 0.016;
+            if (!program) { requestAnimationFrame(render); return; }
+            
+            const shader = shaders[currentShader];
+            
+            if (shader.needsFeedback) {
+                const read = framebuffers[currentFB];
+                const write = framebuffers[1 - currentFB];
+                
+                gl.bindFramebuffer(gl.FRAMEBUFFER, write.framebuffer);
+                gl.viewport(0, 0, canvas.width, canvas.height);
+                gl.useProgram(program);
+                
+                gl.uniform2f(gl.getUniformLocation(program, 'r'), canvas.width, canvas.height);
+                gl.uniform1f(gl.getUniformLocation(program, 't'), time);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, read.texture);
+                gl.uniform1i(gl.getUniformLocation(program, 'prevFrame'), 0);
+                
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.bindTexture(gl.TEXTURE_2D, write.texture);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                
+                currentFB = 1 - currentFB;
+            } else {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.clearColor(0.05, 0.05, 0.05, 1);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.useProgram(program);
+                
+                gl.uniform2f(gl.getUniformLocation(program, 'r'), canvas.width, canvas.height);
+                gl.uniform1f(gl.getUniformLocation(program, 't'), time);
+                
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+            
+            requestAnimationFrame(render);
+        }
+        
+        // UI
+        const stepsList = document.getElementById('stepsList');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const progressFill = document.getElementById('progressFill');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const shaderTabs = document.querySelectorAll('.shader-tab');
+        
+        function setAccentColor(color, glow) {
+            document.documentElement.style.setProperty('--accent-color', color);
+            document.documentElement.style.setProperty('--accent-glow', glow);
+        }
+        
+        function buildStepsList() {
+            const shader = shaders[currentShader];
+            stepsList.innerHTML = '';
+            
+            shader.steps.forEach((step, i) => {
+                const div = document.createElement('div');
+                div.className = 'step-item' + (i === currentStep ? ' active' : '');
+                div.dataset.step = i;
+                div.innerHTML = `
+                    <div class="step-indicator"></div>
+                    <div class="step-content">
+                        <div class="step-number">${String(i + 1).padStart(2, '0')}</div>
+                        <div class="step-title">${step.title}</div>
+                        <div class="step-description">${step.desc}</div>
+                        <div class="step-code">${step.code}</div>
+                    </div>
+                `;
+                div.addEventListener('click', () => goToStep(i));
+                stepsList.appendChild(div);
+            });
+        }
+        
+        function updateUI() {
+            const shader = shaders[currentShader];
+            const total = shader.steps.length;
+            
+            document.querySelectorAll('.step-item').forEach((item, i) => {
+                item.classList.toggle('active', i === currentStep);
+            });
+            
+            prevBtn.disabled = currentStep === 0;
+            nextBtn.disabled = currentStep === total - 1;
+            progressFill.style.width = ((currentStep + 1) / total * 100) + '%';
+            
+            shaderTabs.forEach(tab => {
+                tab.classList.toggle('active', tab.dataset.shader === currentShader);
+            });
+            
+            setAccentColor(shader.accent, shader.glow);
+        }
+        
+        function goToStep(step) {
+            const total = shaders[currentShader].steps.length;
+            if (step >= 0 && step < total) {
+                currentStep = step;
+                updateShader();
+                updateUI();
+                if (shaders[currentShader].needsFeedback) setupFramebuffers();
+            }
+        }
+        
+        function switchShader(name) {
+            if (shaders[name]) {
+                currentShader = name;
+                currentStep = 0;
+                buildStepsList();
+                updateShader();
+                updateUI();
+                setupFramebuffers();
+            }
+        }
+        
+        shaderTabs.forEach(tab => {
+            tab.addEventListener('click', () => switchShader(tab.dataset.shader));
+        });
+        
+        prevBtn.addEventListener('click', () => goToStep(currentStep - 1));
+        nextBtn.addEventListener('click', () => goToStep(currentStep + 1));
+        
+        pauseBtn.addEventListener('click', () => {
+            paused = !paused;
+            pauseBtn.textContent = paused ? '▶ Play' : '⏸ Pause';
+        });
+        
+        resetBtn.addEventListener('click', () => {
+            time = 0;
+            setupFramebuffers();
+        });
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ') {
+                goToStep(currentStep + 1);
+                e.preventDefault();
+            } else if (e.key === 'ArrowLeft') {
+                goToStep(currentStep - 1);
+                e.preventDefault();
+            }
+        });
+        
+        window.addEventListener('resize', resize);
+        resize();
+        buildStepsList();
+        initGL();
+        updateUI();
+        render();
+    </script>
+</body>
+</html>
